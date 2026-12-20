@@ -109,3 +109,17 @@ Needs a human: import a book from a file on the PC, then check that it appears o
 - Long-press (Lumen selection): the toolbar (colours, Copy, Look up) now shows as soon as the word is selected, 0.45 s
   into the hold, instead of only after the finger is lifted; it hides while dragging to more words and returns on
   release. With "Android" selection the menu is Android's own (phone setting: Accessibility → Touch & hold delay).
+
+## 2026-12-20 — Contents jumps, word highlight on returning to the app
+- Contents: picking the chapter the voice is already in (after scrolling away from it) did nothing, because the voice
+  didn't move, so nothing scrolled. Every jump from Contents, Search and Notes now always shows its target
+  (`useReaderSync().jumpTo`). PDF outline entries only name a page: a subtitle now opens at its own heading on that
+  page (matched by title, also when the PDF splits the heading over two lines), not at the top of the page.
+- Word highlight: the word loop now restarts and repaints when the app becomes visible again (`visibilitychange`,
+  `pageshow`, `focus`), and keeps running while audio buffers. Not reproduced in headless Chromium; needs a check on
+  the phone.
+- Still open: on the phone, swiping up/down with the finger on an image does not scroll the page (not reproducible
+  headless; cause not found yet).
+- Failing before this change too (not caused by it): `position.spec.ts` "reading without audio: reopening returns
+  to the page I was on" (phone), and `library.spec.ts` "bookmarks, highlights…" is flaky on phone
+  (`scrollIntoView` of undefined).

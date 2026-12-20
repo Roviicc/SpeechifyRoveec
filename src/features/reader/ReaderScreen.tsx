@@ -83,9 +83,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
   const jumpTo = (loc: { block: number; offset: number; section?: number }, play = false) => {
     setPanel(null)
-    sync.scroller.resume()
-    session().seekTo({ section: loc.section ?? 0, block: loc.block, offset: loc.offset }, play)
-    requestAnimationFrame(() => sync.jumpToCurrent())
+    sync.jumpTo({ section: loc.section ?? 0, block: loc.block, offset: loc.offset }, play)
   }
 
   if (error)
@@ -191,7 +189,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       <SpeedSheet open={panel === 'speed'} onClose={closePanel} />
       <TextSettingsSheet open={panel === 'text'} onClose={closePanel} pdfOriginal={mode === 'original'} />
       <SleepSheet open={panel === 'sleep'} onClose={closePanel} />
-      {doc && <TocSheet open={panel === 'toc'} onClose={closePanel} doc={doc} index={index} file={file} />}
+      {doc && <TocSheet open={panel === 'toc'} onClose={closePanel} onJump={(loc) => jumpTo(loc)} doc={doc} index={index} file={file} />}
       {doc && (
         <SearchSheet
           open={panel === 'search'}

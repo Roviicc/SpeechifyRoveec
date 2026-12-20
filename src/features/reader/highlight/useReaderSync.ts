@@ -10,6 +10,7 @@ import { readerSelection } from './useReaderSelection'
 import { caretFromPoint, type TextPoint, type TextSurface } from './surface'
 import { anchorMisplaced, READING_LINE, readAnchor, restoreAnchor, type ViewAnchor } from './viewAnchor'
 import { pinWhileSettling } from './pin'
+import type { Locator } from '@/data/db'
 
 /** Is sentence i away from the reading line (or not laid out yet)? */
 function sentenceMisplaced(container: HTMLElement, surface: TextSurface, index: BookIndex, i: number): boolean {
@@ -54,6 +55,8 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
   const lastUserScroll = useRef(0)
   /** Re-read the reading line now (used when tracking resumes after a layout change). */
   const track = useRef<() => void>(() => {})
+  /** Bring sentence i into view at once and keep it there while the page lays out (set by the sentence effect). */
+  const landOn = useRef<(i: number) => void>(() => {})
   const unfreeze = () => {
     frozen.current = false
     track.current() // anything scrolled while frozen is picked up now
@@ -215,13 +218,41 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
         const w = wordIndexAt(timings.t, player.currentTime)
         highlighter.setWord(w >= 0 ? timings.t[w] : null)
       }
-      if (player.state === 'playing') raf = requestAnimationFrame(tick)
+      // keep going while buffering too: the loop must not depend on catching the next 'playing' event
+      if (player.isActive) raf = requestAnimationFrame(tick)
     }
     const start = () => {
       if (!raf) raf = requestAnimationFrame(tick)
     }
+    // Back in the app (screen unlocked, switched back, restored from the back/forward cache): a frame requested
+    // while hidden may never run on some phones, and the ranges may predate a re-render. Repaint and restart the
+    // loop afresh.
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return
+      highlighter.refresh()
+      if (raf) cancelAnimationFrame(raf)
+      raf = 0
+      start()
+    }
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener('pageshow', onReturn)
+    window.addEventListener('focus', onReturn)
     let prev = player.index
     let stopJump = () => {}
+    const land = (i: number) => {
+      scroller.current!.resume()
+      stopJump()
+      if (!container) return
+      const at = Date.now()
+      // land at once, then stay on target while the chapter lays out (a smooth scroll aims at a moving target)
+      stopJump = pinWhileSettling(
+        container,
+        () => scroller.current!.scrollTo(container, surface, index, i, { force: true, smooth: false }),
+        () => sentenceMisplaced(container, surface, index, i),
+        () => lastUserScroll.current > at || player.index !== i,
+      )
+    }
+    landOn.current = land
     const offSentence = player.on('sentence', (i) => {
       highlighter.setSentence(i)
       // Only the voice reading on to the next sentence respects "the reader scrolled away".
@@ -229,17 +260,7 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
       const readingOn = player.isActive && i === prev + 1
       prev = i
       if (!readingOn) {
-        scroller.current!.resume()
-        stopJump()
-        if (!container) return
-        const at = Date.now()
-        // land at once, then stay on target while the chapter lays out (a smooth scroll aims at a moving target)
-        stopJump = pinWhileSettling(
-          container,
-          () => scroller.current!.scrollTo(container, surface, index, i, { force: true, smooth: false }),
-          () => sentenceMisplaced(container, surface, index, i),
-          () => lastUserScroll.current > at || player.index !== i,
-        )
+        land(i)
       } else {
         scroller.current!.scrollTo(container, surface, index, i)
       }
@@ -250,8 +271,12 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
     if (player.state === 'playing') start()
     return () => {
       stopJump()
+      landOn.current = () => {}
       offSentence()
       offState()
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener('pageshow', onReturn)
+      window.removeEventListener('focus', onReturn)
       if (raf) cancelAnimationFrame(raf)
     }
   }, [surface, index, container, highlighter])
@@ -260,6 +285,19 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
     scroller.current!.resume()
     scroller.current!.scrollTo(container, surface, index, session().player.index, { force: true })
   }, [container, surface, index])
+
+  /**
+   * Go to a place picked by the reader (Contents, Search, Notes, bookmarks) and always show it. The voice moving
+   * announces the new sentence, which scrolls there; when the target is the sentence the voice is already on (the
+   * reader scrolled away from it), nothing is announced, so land on it here.
+   */
+  const jumpTo = useCallback((target: Locator | number, autoplay = false) => {
+    const s = session()
+    const before = s.player.index
+    scroller.current!.resume()
+    s.seekTo(target, autoplay)
+    if (s.player.index === before) landOn.current(before)
+  }, [])
 
   /** Called after part of the surface re-rendered (e.g. a PDF page). */
   const onSurfaceUpdated = useCallback(() => {
@@ -328,5 +366,5 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
     [tapPoint, playFrom],
   )
 
-  return { highlighter, viewBlock, jumpVisible, jumpToCurrent, onTap, tapPoint, onSurfaceUpdated, playFrom, scroller: scroller.current! }
+  return { highlighter, viewBlock, jumpVisible, jumpToCurrent, jumpTo, onTap, tapPoint, onSurfaceUpdated, playFrom, scroller: scroller.current! }
 }

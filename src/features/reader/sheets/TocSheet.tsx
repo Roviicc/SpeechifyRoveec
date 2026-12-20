@@ -6,6 +6,7 @@ import { session } from '@/session/session'
 import { usePlayback } from '@/state/playback'
 import type { BookIndex } from '@/engine/book/bookIndex'
 import type { BookDoc } from '@/engine/book/types'
+import type { Locator } from '@/data/db'
 import { PageGrid } from './PageGrid'
 import { tocRanges, type TocRange } from './tocRanges'
 import { PrepareButton, PrepareHeader } from './PrepareControls'
@@ -16,12 +17,15 @@ type Tab = 'contents' | 'pages'
 export function TocSheet({
   open,
   onClose,
+  onJump,
   doc,
   index,
   file,
 }: {
   open: boolean
   onClose: () => void
+  /** go to a place and show it (closes the sheet) */
+  onJump: (loc: Locator) => void
   doc: BookDoc
   index: BookIndex | null
   /** the original PDF (enables the Pages tab) */
@@ -68,8 +72,7 @@ export function TocSheet({
     // a page with nothing to read: go to the next page that has something
     const target = b ?? index.blocks.find((x) => (x.page ?? -1) > page && !x.skippedAll && x.text.trim())
     if (!target) return
-    session().seekTo({ section: target.section, block: target.index, offset: 0 })
-    onClose()
+    onJump({ section: target.section, block: target.index, offset: 0 })
   }
 
   return (
@@ -112,8 +115,7 @@ export function TocSheet({
                   aria-label={`${t.title}${isCurrent ? `, ${pct}% read` : done ? ', finished' : ''}`}
                   onClick={() => {
                     const block = r?.block ?? (index?.sectionBlockStart[t.section] ?? 0) + (t.block ?? 0)
-                    session().seekTo({ section: t.section, block, offset: 0 })
-                    onClose()
+                    onJump({ section: t.section, block, offset: 0 })
                   }}
                   className={`flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 text-left ${
                     isCurrent ? 'bg-primary-soft font-semibold text-primary' : 'hover:bg-surface'

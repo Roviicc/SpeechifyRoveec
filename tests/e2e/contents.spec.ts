@@ -94,3 +94,22 @@ test('PDF contents: Pages tab draws thumbnails and jumps to a page', async ({ pa
   await page.getByTestId('toc-button').click()
   await expect(grid.locator('[aria-current="page"]')).toHaveAttribute('data-page', '2')
 })
+
+test('contents: the chapter the voice is in is shown again after scrolling away from it', async ({ page }) => {
+  await importFile(page, 'alice.epub')
+  await page.getByTestId('toc-button').click()
+  const sheet = page.getByTestId('toc-sheet')
+  await sheet.getByRole('button', { name: /Chapter III/ }).click()
+  await expect.poll(() => sentenceHighlight(page)).toBe('Chapter III. A Caucus-Race and a Long Tale')
+  const scroll = page.getByTestId('reader-scroll')
+  const landed = await scroll.evaluate((e) => e.scrollTop)
+  expect(landed).toBeGreaterThan(200)
+  // scroll back to the top by hand (no audio: the voice stays on chapter III)
+  await scroll.hover()
+  await page.mouse.wheel(0, -100_000)
+  await expect.poll(() => scroll.evaluate((e) => e.scrollTop)).toBe(0)
+  // the same chapter again: there is no sentence change, the page must still go there
+  await page.getByTestId('toc-button').click()
+  await sheet.getByRole('button', { name: /Chapter III/ }).click()
+  await expect.poll(() => scroll.evaluate((e, y) => Math.abs(e.scrollTop - y), landed)).toBeLessThan(40)
+})

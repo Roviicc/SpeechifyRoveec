@@ -30,3 +30,31 @@ describe('tocRanges', () => {
     expect(r[2]).toEqual({ block: 3, start: 4, end: 5 })
   })
 })
+
+describe('tocRanges for PDF outlines (entries name only a page)', () => {
+  const at = (page: number) => (b: { text: string; kind: 'p' | 'h' }) => ({ ...b, page })
+  const h = (text: string) => ({ text, kind: 'h' as const })
+  const pdf: BookDoc = {
+    version: 1,
+    type: 'pdf',
+    title: 'T',
+    sections: [
+      { title: 'p1', blocks: [h('1 Introduction'), p('Some text.'), h('1.1 Background'), p('More text.')].map(at(0)) },
+      { title: 'p2', blocks: [p('Running on.'), h('1.2'), h('Getting started'), p('Even more.')].map(at(1)) },
+    ],
+    toc: [
+      { title: 'Introduction', section: 0, level: 0 },
+      { title: '1.1 Background', section: 0, level: 1 },
+      { title: '1.2 Getting Started', section: 1, level: 1 },
+      { title: 'Not on the page', section: 1, level: 1 },
+    ],
+  }
+  it("starts a subtitle at its own heading on the page, not at the page's top", () => {
+    const index = buildBookIndex(pdf, { skip: SKIP, dictionary: [] })
+    const r = tocRanges(pdf.toc, index)
+    expect(r.map((x) => x.block)).toEqual([0, 2, 5, 4])
+    expect(index.blocks[r[1].block].text).toBe('1.1 Background')
+    // a heading split over two lines: the first part matches the start of the title
+    expect(index.blocks[r[2].block].text).toBe('1.2')
+  })
+})

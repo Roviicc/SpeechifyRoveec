@@ -76,7 +76,8 @@ test('bookmarks, highlights with notes, search in book', async ({ page }, info) 
       localStorage.setItem('lumen-settings', JSON.stringify(raw))
     })
     await page.reload()
-    await page.getByTestId('reader').waitFor()
+    // the reader shows "Opening…" first: wait for the book's text itself
+    await expect(page.getByTestId('reader-text')).toContainText('There was nothing so very remarkable')
     const again = await page.evaluate(() => {
       const p = [...document.querySelectorAll('[data-b]')].find((e) => e.textContent?.startsWith('There was nothing so very remarkable'))! as HTMLElement
       p.scrollIntoView({ block: 'center' })

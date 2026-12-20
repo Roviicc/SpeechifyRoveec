@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { importFile, playerInfo, sentenceHighlight, setTheme, shot, spokenText, wordHighlight } from './helpers'
+import { importFile, playerInfo, sentenceHighlight, setTheme, shot, spokenText, touchSwipe, wordHighlight } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?tts=fake')
@@ -234,4 +234,19 @@ test('scanned PDF shows a helpful error', async ({ page }) => {
   await page.getByTestId('nav-plus').click()
   await page.getByTestId('file-input').setInputFiles('tests/fixtures/scanned.pdf')
   await expect(page.getByText(/no text layer/)).toBeVisible({ timeout: 15_000 })
+})
+
+test('phone: a swipe that starts on a picture scrolls the page', async ({ page }) => {
+  test.skip(test.info().project.name !== 'phone', 'touch screens only')
+  await importFile(page, 'alice.epub')
+  const fig = page.locator('figure.blk-img').first()
+  await fig.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  const img = fig.locator('img')
+  await expect(img).toHaveAttribute('src', /^blob:/)
+  const scroll = page.getByTestId('reader-scroll')
+  const before = await scroll.evaluate((e) => e.scrollTop)
+  const b = (await img.boundingBox())!
+  await touchSwipe(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 }, -200)
+  // the picture's rounded box must not catch the swipe (it did with overflow: hidden)
+  await expect.poll(() => scroll.evaluate((e, y) => e.scrollTop - y, before)).toBeGreaterThan(100)
 })

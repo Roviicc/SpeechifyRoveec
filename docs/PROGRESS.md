@@ -123,3 +123,19 @@ Needs a human: import a book from a file on the PC, then check that it appears o
 - Failing before this change too (not caused by it): `position.spec.ts` "reading without audio: reopening returns
   to the page I was on" (phone), and `library.spec.ts` "bookmarks, highlights…" is flaky on phone
   (`scrollIntoView` of undefined).
+
+## 2026-12-20 — Exploratory test pass (long EPUB + PDF with outline, touch swipes)
+Generated a long EPUB (24 chapters, 72 subsections, images) and a PDF with a real outline, drove the reader at phone
+size with CDP touch events (they do scroll the page; `Input.synthesizeScrollGesture` does not), and checked Contents
+jumps, auto-scroll, highlight, controls, search, PDF Original swipes and console errors. Found and fixed:
+- **Swipes starting on a picture did not scroll the page.** `.img-box` had `overflow: hidden`, which makes it a scroll
+  container that Chrome latches the touch onto; now `overflow: clip` (same rounded clipping). E2E test added.
+- **Page flew off and bounced back when the voice entered a new chapter** (seen 4,600 px off for ~1 s): text in a
+  section not laid out yet (`content-visibility: auto`) measures at wrong positions. The voice's section and the next
+  one now stay laid out (`keepRendered.ts`, class `cv-on`). Unit test added.
+- **Scrolling without audio sometimes did not save the place** after a long jump (fling, scrollbar, Page Down): the
+  reading line was read before the landed section was laid out and no later scroll event came. It is read again on
+  the next frames. (`position.spec.ts` on phone was failing for this; it now also accepts reopening at the text just
+  under a picture.)
+- **Contents re-centres on the current chapter** when the Prepare header / chapter ranges arrive just after opening.
+No console errors or crashes in any flow. Also fixed the flaky `library.spec.ts` "bookmarks, highlights…" test (it read the page while the reader still showed "Opening…").

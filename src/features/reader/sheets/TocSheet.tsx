@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Sheet } from '@/ui/Sheet'
 import { Segmented, formatMinutes } from '@/ui/controls'
@@ -50,11 +50,21 @@ export function TocSheet({
   const prepared = usePreparedAudio(bookId, index, open)
   const sentenceCount = index?.sentences.length ?? 0
 
+  // centre the current entry on opening; again when the list moves under it just after (the Prepare header and the
+  // chapter ranges arrive a moment later), but only right after opening, so it never fights the reader's own scrolling
+  const openedAt = useRef(0)
+  useEffect(() => {
+    if (open) openedAt.current = Date.now()
+  }, [open])
+  const hasRanges = !!ranges
+  useEffect(() => {
+    if (!open || showPages || Date.now() - openedAt.current > 600) return
+    const raf = requestAnimationFrame(() => document.querySelector('[data-toc-current="true"]')?.scrollIntoView({ block: 'center' }))
+    return () => cancelAnimationFrame(raf)
+  }, [open, showPages, prepared.known, hasRanges])
+
   const currentPage = index?.blocks[index.sentences[at]?.block ?? -1]?.page ?? 0
 
-  useEffect(() => {
-    if (open && !showPages) requestAnimationFrame(() => document.querySelector('[data-toc-current="true"]')?.scrollIntoView({ block: 'center' }))
-  }, [open, showPages])
 
   const minutes = (r: TocRange) => {
     if (!index || r.start > r.end) return ''

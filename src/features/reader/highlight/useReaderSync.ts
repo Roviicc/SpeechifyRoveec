@@ -10,6 +10,7 @@ import { readerSelection } from './useReaderSelection'
 import { caretFromPoint, type TextPoint, type TextSurface } from './surface'
 import { anchorMisplaced, READING_LINE, readAnchor, restoreAnchor, type ViewAnchor } from './viewAnchor'
 import { pinWhileSettling } from './pin'
+import { keepVoiceRendered } from './keepRendered'
 import type { Locator } from '@/data/db'
 
 /** Is sentence i away from the reading line (or not laid out yet)? */
@@ -72,17 +73,21 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
       userMoved = true
       lastUserScroll.current = Date.now()
     }
-    const onScroll = () => {
-      if (raf) return
-      raf = requestAnimationFrame(() => {
-        raf = 0
-        if (frozen.current) return
-        const a = readAnchor(container, surface, index)
-        if (a) {
-          anchor.current = a
-          setViewBlock(a.block)
-        }
-        if (!userMoved || !a) return
+    const read = (tries: number) => {
+      raf = 0
+      if (frozen.current) return
+      const a = readAnchor(container, surface, index)
+      // after a long jump the line can land in a section that is laid out only in this frame (content-visibility):
+      // nothing is under the line yet, and no further scroll event may come, so look again on the next frames
+      if (!a && tries > 0) {
+        raf = requestAnimationFrame(() => read(tries - 1))
+        return
+      }
+      if (a) {
+        anchor.current = a
+        setViewBlock(a.block)
+      }
+      if (!userMoved || !a) return
         clearTimeout(saveTimer)
         saveTimer = setTimeout(() => {
           const s = session()
@@ -90,7 +95,10 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
           const p = anchor.current
           s.saveViewPosition({ section: index.blocks[p.block]?.section ?? 0, block: p.block, offset: p.offset })
         }, 1200)
-      })
+    }
+    const onScroll = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => read(3))
     }
     track.current = onScroll
     container.addEventListener('scroll', onScroll, { passive: true })
@@ -153,6 +161,7 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
       return
     }
     const i = session().player.index
+    keepVoiceRendered(container, index, i)
     highlighter.setSentence(i)
     const following = session().player.isActive && !scroller.current!.paused
     const a = anchor.current
@@ -254,6 +263,7 @@ export function useReaderSync(container: HTMLElement | null, surface: TextSurfac
     }
     landOn.current = land
     const offSentence = player.on('sentence', (i) => {
+      keepVoiceRendered(container, index, i)
       highlighter.setSentence(i)
       // Only the voice reading on to the next sentence respects "the reader scrolled away".
       // Any jump (Contents, Search, Notes, bookmarks, chapter buttons, Play from here) always shows its target.

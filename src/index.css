@@ -231,7 +231,9 @@ button {
   min-height: 2em;
   border-radius: 6px;
   background: var(--surface);
-  overflow: hidden;
+  /* clip, not hidden: an overflow:hidden box is a scroll container, and Chrome on touch screens latches a swipe that
+     starts on the picture onto it, so the page doesn't scroll */
+  overflow: clip;
 }
 .reader-text .img-box:not([style*='aspect-ratio']) {
   min-width: 40%;
@@ -271,6 +273,10 @@ button {
 .reader-text section {
   content-visibility: auto;
   contain-intrinsic-size: auto 1200px;
+}
+/* the voice's section and the next one: always laid out, so auto-scroll measures real positions (keepRendered.ts) */
+.reader-text section.cv-on {
+  content-visibility: visible;
 }
 
 ::highlight(tts-sentence) {

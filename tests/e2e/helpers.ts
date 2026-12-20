@@ -77,3 +77,12 @@ export async function longPressDrag(page: Page, from: { x: number; y: number }, 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await cdp.detach()
 }
+
+/** A finger swipe (Chrome DevTools protocol touch events); `dy` < 0 moves the finger up, scrolling the page down. */
+export async function touchSwipe(page: Page, at: { x: number; y: number }, dy: number) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] })
+  for (let k = 1; k <= 10; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y + (dy * k) / 10 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}

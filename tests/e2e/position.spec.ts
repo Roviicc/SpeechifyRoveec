@@ -65,7 +65,11 @@ test('reading without audio: reopening returns to the page I was on', async ({ p
   await page.reload()
   await expect(page.getByTestId('reader-text')).toBeVisible()
   await page.waitForTimeout(800)
-  expect(await lineBlock(page)).toBe(before)
+  // on a picture (the phone layout puts one on the line here) the book reopens at the text just under it, where
+  // the voice starts
+  const onPicture = await page.locator(`figure[data-b="${before}"]`).count()
+  const after = await lineBlock(page)
+  expect(after === before || (onPicture > 0 && after === before + 1)).toBe(true)
   // the voice starts there too (or at the next readable text, if the line is on a picture)
   const vb = await voiceBlock(page)
   expect(vb === before || vb === before + 1).toBe(true)
